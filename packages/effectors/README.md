@@ -31,7 +31,10 @@ whole review when a line isn't in the PR's diff (`review_refused`).
   approval (ADR-0018), and an approval by an App with `contents: write` (preset `1b`) can satisfy
   a branch's required reviews. To put a person in front of every review, list
   `github.submit_review` in the team policy's `floors.approvals.before_effectors`.
-- `APPROVE` is refused (`head_moved`) when the PR's head is no longer `commit_id`.
+- `APPROVE` is refused (`head_moved`) when the PR's head is no longer `commit_id`. That check and the
+  review are two GitHub calls, so a push between them can still leave an approval on the older
+  commit. Turn on GitHub's "Dismiss stale pull request approvals when new commits are pushed" for
+  the branch. GitHub doesn't document whether that covers an approval that lands just after the push.
 - GitHub doesn't let an account approve or request changes on its own PR, so the factory can only
   `COMMENT` on PRs it opened (`own_pull_request`).
 - The factory's own reviews never count as an approval of a run.
