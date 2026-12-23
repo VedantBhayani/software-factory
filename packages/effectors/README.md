@@ -37,7 +37,9 @@ whole review when a line isn't in the PR's diff (`review_refused`).
   the branch. GitHub doesn't document whether that covers an approval that lands just after the push.
 - GitHub doesn't let an account approve or request changes on its own PR, so the factory can only
   `COMMENT` on PRs it opened (`own_pull_request`).
-- The factory's own reviews never count as an approval of a run.
+- A factory never counts its own reviews as an approval of its runs. A second factory on the same
+  repository doesn't recognize them: it counts a review posted with an approver's personal token as
+  that person's vote. Use an App there, whose reviews never count.
 
 ### Labels
 

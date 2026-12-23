@@ -146,6 +146,13 @@ const GITHUB = {
   max: { kind: "github", login: "max", id: 4 },
 } as const;
 
+/** What GitHub records for each event a review is submitted with. */
+const REVIEW_STATE: Record<string, string> = {
+  APPROVE: "APPROVED",
+  REQUEST_CHANGES: "CHANGES_REQUESTED",
+  COMMENT: "COMMENTED",
+};
+
 /**
  * A team whose factory acts as `token`, waiting for review of a pull request that `dev` opened.
  * `github.submit_review` has approved it on the exact bound head as Rhea, an eligible approver.
@@ -203,10 +210,11 @@ async function reviewedWithToken(token: string, rhea: string = GITHUB.rhea.login
         return Response.json({ user: { login: "dev" }, head: { sha: change.git.headSha } });
       if (url.pathname !== `${path}/reviews`) return new Response(null, { status: 404 });
       if (init.method !== "POST") return Response.json(reviews);
-      const { body, commit_id } = JSON.parse(String(init.body));
+      const { event, body, commit_id } = JSON.parse(String(init.body));
+      const state = REVIEW_STATE[event];
       const user = { login: rhea, id: GITHUB.rhea.id, type: "User" };
       const html_url = "https://forge.example/review/1";
-      reviews.push({ id: 1, state: "APPROVED", user, body, commit_id, html_url });
+      reviews.push({ id: 1, state, user, body, commit_id, html_url });
       return Response.json(reviews[0]);
     },
   });
