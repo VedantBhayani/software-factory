@@ -5,7 +5,7 @@ import { createEffectors } from "@agentrail/effectors";
 import { createGitHubClient } from "@agentrail/github";
 import { gitChangeOf, latestPull, type ReviewDelivery } from "@agentrail/workflow";
 import { expect, it } from "vitest";
-import { reviewer, second, setup } from "../../../workflow/test/fixture.ts";
+import { agent, reviewer, second, setup } from "../../../workflow/test/fixture.ts";
 import {
   createReviewBridge,
   createSoloOwnerResolver,
@@ -101,6 +101,39 @@ it("keeps a position through a later comment, and forwards changes requests firs
   });
   await bridge.poll();
   expect(decisions).toEqual(["request_changes", "approve"]);
+});
+
+// `github.submit_review` can approve. As an App the factory's review is a bot's; with a person's
+// token it looks like that person's, who may also be the owner and an approver.
+it("never counts the factory's own review as a person's", async () => {
+  const self = { kind: "user" as const, id: agent.id };
+  for (const { type, identities } of [
+    { type: "Bot", identities: {} },
+    { type: "User", identities: { "github:900": self } },
+    { type: "User", identities: { "github:900": reviewer } },
+  ])
+    for (const state of ["APPROVED", "CHANGES_REQUESTED", "COMMENTED"]) {
+      const t = await setup({ approvers: [reviewer, self] });
+      const id = await t.submit();
+      await t.drain();
+      const head = (await t.view(id)).artifacts.change?.git?.commit;
+      const user = { login: agent.id, id: 900, type };
+      const bridge = createReviewBridge({
+        runs: t.engine,
+        coordinator: t.coordinator,
+        identities,
+        onWarning: () => {},
+        get: async (path) =>
+          Response.json(
+            path.includes("/comments?") ? [] : [{ id: 1, user, state, commit_id: head, body: "x" }],
+          ),
+      });
+      expect(await bridge.poll()).toBe(0);
+      await t.drain();
+      const view = await t.view(id);
+      expect(view.status, `${type} ${state}`).toBe("awaiting_approval");
+      expect(Object.values(view.approvals)[0]?.decisions).toEqual([]);
+    }
 });
 
 async function waitingForQuorum(count = 2) {
