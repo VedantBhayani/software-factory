@@ -1,20 +1,18 @@
 /**
- * An agent's triage through the engine to GitHub: its typed labels and review comments reach the
- * effectors as they are, and the approval of a fork's CI run binds the agent's artifact, since the
+ * An agent's triage through the engine: its typed labels and review comments reach the
+ * GitHub effectors as they are, and the approval of a fork's CI run binds the agent's artifact, since the
  * run has no git change of its own.
  */
 import type { ArtifactSchema } from "@agentrail/contracts";
-import { createEffectors } from "@agentrail/effectors";
-import { createGitHubClient } from "@agentrail/github";
+import { expect, it } from "vitest";
 import {
   type AgentStageExecutor,
   type FactoryDocument,
   memoryBlobStore,
   scriptedExecutor,
   simulate,
-} from "@agentrail/workflow";
-import { expect, it } from "vitest";
-import { compileWith, setup } from "../../workflow/test/fixture.ts";
+} from "../src/index.ts";
+import { compileWith, setup } from "./fixture.ts";
 
 const headSha = "a".repeat(40);
 const TRIAGE = {
@@ -97,36 +95,7 @@ const workflow: FactoryDocument = {
   },
 };
 
-it("runs labels, a review and an approved CI run from one agent artifact", async () => {
-  const writes: { path: string; body: unknown }[] = [];
-  const client = createGitHubClient({
-    baseUrl: "https://forge.example",
-    tokenProvider: { getToken: async () => ({ ok: true, value: "test-token-triage" }) },
-    maxRetries: 0,
-    fetch: async (url, init) => {
-      const path = url.pathname.replace("/repos/acme/app/", "");
-      if (init.method === "POST")
-        writes.push({ path, body: init.body ? JSON.parse(String(init.body)) : undefined });
-      if (path === "issues/8/labels") return Response.json([{ name: "needs review" }]);
-      if (path === "pulls/8/reviews")
-        return Response.json(
-          init.method === "POST"
-            ? { id: 1, html_url: "https://github.example/acme/app/pull/8", state: "COMMENTED" }
-            : [],
-        );
-      if (path === "actions/runs/77")
-        return Response.json({
-          id: 77,
-          html_url: "https://github.example/acme/app/actions/runs/77",
-          head_sha: headSha,
-          status: "completed",
-          conclusion: "action_required",
-          head_repository: { full_name: "stranger/app" },
-        });
-      if (path === "actions/runs/77/approve") return Response.json({}, { status: 201 });
-      return Response.json({ message: "Not Found" }, { status: 404 });
-    },
-  });
+it("hands the agent's labels, comments and run to the effectors", async () => {
   const blobs = memoryBlobStore();
   const inner = scriptedExecutor({ blobs });
   const executor: AgentStageExecutor = {
@@ -147,32 +116,36 @@ it("runs labels, a review and an approved CI run from one agent artifact", async
       };
     },
   };
-  const t = await setup({
-    docs: [workflow],
-    blobs,
-    scheduler: { executor },
-    effectors: createEffectors({
-      client,
-      owner: "acme",
-      botLogin: "factory[bot]",
-      runBaseUrl: "https://factory.example",
-    }),
-  });
+  const t = await setup({ docs: [workflow], blobs, scheduler: { executor } });
+  const calls = () => t.effectors.calls.filter((c) => c.stage.id !== "issue-status");
   const id = await t.submit({ workflow: "pr.triage" });
   await t.drain();
   expect((await t.view(id)).status).toBe("awaiting_approval");
-  expect(writes.map((w) => w.path)).toEqual(["issues/8/labels", "pulls/8/reviews"]);
-  expect(writes[0]?.body).toEqual({ labels: ["needs review"] });
-  expect(writes[1]?.body).toMatchObject({
-    comments: [{ path: "src/a.ts", line: 9, side: "RIGHT", body: "Simplify." }],
-  });
+  expect(calls().map((c) => [c.effect, c.params])).toEqual([
+    ["github.add_labels", { number: 8, labels: ["needs review"] }],
+    [
+      "github.submit_review",
+      {
+        number: 8,
+        event: "COMMENT",
+        body: "One remark.",
+        comments: [{ path: "src/a.ts", line: 9, side: "RIGHT", body: "Simplify." }],
+      },
+    ],
+  ]);
 
   expect((await t.decide(id, "approve")).ok).toBe(true);
   await t.drain();
-  const done = await t.view(id);
-  expect(done.status).toBe("succeeded");
-  expect(writes.at(-1)?.path).toBe("actions/runs/77/approve");
-  expect(Object.values(done.effects).at(-1)?.result).toMatchObject({ status: "approved" });
+  expect((await t.view(id)).status).toBe("succeeded");
+  const approved = calls().at(-1);
+  expect(approved).toMatchObject({
+    effect: "github.approve_workflow_run",
+    params: { run_id: 77, head_sha: headSha },
+    approval: { bindsTo: [{ name: "triage", hash: approved?.artifactHash }] },
+  });
+  expect(approved?.artifactHash).toBeDefined();
+  // No git change: the effector takes the repository from the work item, never from the fork.
+  expect(approved?.change).toBeUndefined();
 });
 
 it("simulates a workflow that uses them", async () => {
