@@ -1,6 +1,6 @@
 /**
- * An agent's triage through the engine: its typed labels and review comments reach the
- * GitHub effectors as they are, and the approval of a fork's CI run binds the agent's artifact, since the
+ * An agent's triage through the engine: its typed labels and review comments reach the GitHub
+ * effectors as they are, and the approval of a fork's CI run binds the agent's artifact, since the
  * run has no git change of its own.
  */
 import type { ArtifactSchema } from "@agentrail/contracts";

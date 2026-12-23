@@ -28,9 +28,9 @@ Each entry of `comments` is `{ path, line, side, start_line?, body }`. `side` is
 whole review when a line isn't in the PR's diff (`review_refused`).
 
 - **`APPROVE` can reach GitHub with no person involved.** A `lookup` effector can't require
-  approval (ADR-0018), and GitHub may count the App's approval towards a branch's required
-  reviews. To put a person in front of every review, list `github.submit_review` in the team
-  policy's `floors.approvals.before_effectors`.
+  approval (ADR-0018), and an approval by an App with `contents: write` (preset `1b`) can satisfy
+  a branch's required reviews. To put a person in front of every review, list
+  `github.submit_review` in the team policy's `floors.approvals.before_effectors`.
 - `APPROVE` is refused (`head_moved`) when the PR's head is no longer `commit_id`.
 - GitHub doesn't let an account approve or request changes on its own PR, so the factory can only
   `COMMENT` on PRs it opened (`own_pull_request`).
@@ -38,10 +38,11 @@ whole review when a line isn't in the PR's diff (`review_refused`).
 
 ### Labels
 
-GitHub compares label names without case. Removing a label that isn't there succeeds. GitHub's API
-can't remove a label named `.` or `..`, so those are refused. A label the factory adds comes from a
-bot, which issue intake ignores unless the source's admission sets `ignore_bots: false`. A factory
-running with `--github-token` labels as that token's user instead, so there it can start a run.
+GitHub compares label names without case, and can create a label the repository doesn't have yet
+when one is added. Removing a label that isn't there succeeds. GitHub's API can't remove a label
+named `.` or `..`, so those are refused. A label the factory adds comes from a bot, which issue
+intake ignores unless the source's admission sets `ignore_bots: false`. A factory running with
+`--github-token` labels as that token's user instead, so there it can start a run.
 
 ### Workflow runs
 

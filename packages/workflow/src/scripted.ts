@@ -464,8 +464,8 @@ const OPENS_NONE = new Set([
 ]);
 
 /**
- * The built-in GitHub effectors, idempotent by key: a second call returns the first call's result. So
- * they declare `idempotent` (ADR-0018), and their redeliveries don't wait.
+ * The built-in GitHub effectors, idempotent by key: a second call returns the first call's result.
+ * So they declare `idempotent` (ADR-0018), and their redeliveries don't wait.
  */
 export function scriptedEffectors(script: Record<string, EffectScript[]> = {}): ScriptedEffectors {
   const calls: EffectRequest[] = [];
